@@ -49,8 +49,9 @@ PROBE_PERIOD = 960
 HW_F_MAX = 18000
 MIN_SYNC_RATIO = 0.0          # 放宽同步门（手机/近场录音有时钟漂移）
 EMPTY_KEYWORD = "empty"
-# 空车标定只取纯空舱目录 empty/，不含 empty_noise/（带噪声，会污染标定）。
-CALIB_DIR = DATA_DIR / "empty"
+# 空车标定集：文件名含 "empty" 的所有录音（含 empty_noise/），与 run_validation 一致。
+# 注意：标定集 <20 段会触发 CALIB_SMALL_SET_G_RULES=("max")，检出率骤降，
+# 因此必须把 empty_noise 纳入标定凑够 >=20 段，才能用常规 ḡ 规则。
 
 
 def flac_to_wav(flac: Path, wav: Path) -> None:
@@ -130,10 +131,9 @@ def main() -> int:
         print("没有可用录音")
         return 1
 
-    # 空车标定集（只用纯空舱目录，排除被测文件自己）
-    calib_names = sorted(flac.name for flac in CALIB_DIR.glob("*.flac")
-                         if flac.name in stats_by_name)
-    print(f"\n空车标定集（{CALIB_DIR.name}/）: {len(calib_names)} 段")
+    # 空车标定集（含 empty + empty_noise，排除被测文件自己）
+    calib_names = sorted(n for n in stats_by_name if EMPTY_KEYWORD in n.lower())
+    print(f"\n空车标定集（empty + empty_noise）: {len(calib_names)} 段")
 
     # ---- 2. 留一标定 + 逐帧重放，记录判定时刻 ------------------------
     rows = []
