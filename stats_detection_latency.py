@@ -25,6 +25,7 @@ flac(48k 单声道) --ffmpeg--> wav --> load_csi --> collect_frame_stats
 """
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import sys
@@ -229,6 +230,13 @@ def main() -> int:
         print(f"\n已排除 {len(excluded)} 段（数据不可用）:")
         for e in excluded:
             print(f"  - {e}")
+
+    # ---- 5. 保存逐文件判定时长，供绘图脚本复用 ------------------------
+    out_json = ROOT / "data" / "validation_output" / "youqian_zuohou_dual_latency.json"
+    out_json.parent.mkdir(parents=True, exist_ok=True)
+    out_json.write_text(
+        json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"\n逐文件判定时长已写入 {out_json}")
     return 0
 
 
