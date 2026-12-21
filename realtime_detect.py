@@ -116,12 +116,31 @@ def calibrate_from_flac(
     return profile
 
 
-def scan_flacs(dirs: list[Path]) -> list[Path]:
-    files: list[Path] = []
+def scan_audio_files(dirs: list[Path]) -> list[Path]:
+    """递归扫描空舱目录中的 WAV/FLAC（扩展名不区分大小写）并去重。"""
+    files: dict[Path, Path] = {}
     for d in dirs:
-        if d.exists():
-            files += sorted(d.glob("*.flac"))
-    return files
+        if not d.is_dir():
+            continue
+        for p in d.rglob("*"):
+            if p.is_file() and p.suffix.lower() in {".wav", ".flac"}:
+                files[p.resolve()] = p
+    return sorted(files.values(), key=lambda p: str(p))
+
+
+def describe_audio_dirs(dirs: list[Path]) -> None:
+    """在标定前明确区分目录不存在、不是目录和目录内无音频。"""
+    for d in dirs:
+        if not d.exists():
+            print(f"  [不存在] {d}")
+        elif not d.is_dir():
+            print(f"  [不是目录] {d}")
+        else:
+            n = sum(
+                1 for p in d.rglob("*")
+                if p.is_file() and p.suffix.lower() in {".wav", ".flac"}
+            )
+            print(f"  [目录] {d}：递归发现 {n} 个 WAV/FLAC 文件")
 
 
 # ---------------------------------------------------------------------------
