@@ -216,6 +216,7 @@ RESPONSE_BUDGET_S = 10.0     # CPD 总响应预算，从首个证据样本起算
                              # （而不是从确认时刻起算）
 APNEA_TIMEOUT_S = 15.0
 CLEAR_TIMEOUT_S = 25.0
+ACK_GRACE_S = 20.0           # 确认告警后的下车宽限期：期间不判无人，供演示人员离车
 # 载波健康短窗：仅用于开机后统计载波相对抖动并裁剪死载波，不要求座舱无人，
 # 也不阻断检测。它不是“空车校准”，真正的空车基线由 calibration.py 单独生成。
 CARRIER_HEALTH_S = 5.0
@@ -247,6 +248,7 @@ class DetectorConfig:
     response_budget_s: float = RESPONSE_BUDGET_S
     apnea_timeout_s: float = APNEA_TIMEOUT_S
     clear_timeout_s: float = CLEAR_TIMEOUT_S
+    ack_grace_s: float = ACK_GRACE_S
     carrier_health_s: float = CARRIER_HEALTH_S
     evidence_gap_reset_s: float = EVIDENCE_GAP_RESET_S
     sensitivity: float = 1.0

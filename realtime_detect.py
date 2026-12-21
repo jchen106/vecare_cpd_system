@@ -157,7 +157,7 @@ _PAGE = """<!doctype html><html lang="zh"><head><meta charset="utf-8">
  <div class="row"><b>检测状态</b><span class="val" id="state">—</span></div>
  <div class="row"><b>呼吸率 BPM</b><span class="val" id="bpm">—</span></div>
  <div class="row"><b>运动判据</b><span class="val" id="motion">—</span></div>
- <div class="row"><b>告警倒计时</b><span class="val" id="cd">—</span></div>
+ <div class="row"><b>倒计时 / 下车宽限</b><span class="val" id="cd">—</span></div>
  <div class="row"><b>已运行</b><span class="val" id="t">—</span></div>
  <div class="row"><b>标定</b><span class="val" id="cal">—</span></div>
  <div class="hint" id="hint">等待数据…</div>
@@ -175,13 +175,14 @@ async function poll(){
   else{v.textContent='空舱';v.className='verdict empty';}
   const ack=document.getElementById('ack');
   if(alarm){ack.style.display='inline-block';
-   ack.textContent=acked?'已静音（确认后，无人则25s回空舱）':'确认告警（静音）';
+   ack.textContent=acked?'已静音（宽限后无人则25s回空舱）':'确认告警（静音）';
    ack.className=acked?'ackbtn acked':'ackbtn';ack.disabled=acked;}
   else{ack.style.display='none';}
   document.getElementById('state').textContent=(d.state||'—')+(alarm?(' · '+d.alarm_reason):'');
   document.getElementById('bpm').textContent=(d.bpm==null?'—':d.bpm+' 次/分');
   document.getElementById('motion').textContent=(d.motion_detected?'检测到运动':'静止');
-  document.getElementById('cd').textContent=(d.countdown==null?'—':d.countdown+' s');
+  const grace=d.ack_grace_remaining;
+  document.getElementById('cd').textContent=(grace!=null&&grace>0)?('下车宽限 '+Math.ceil(grace)+' s'):(d.countdown==null?'—':d.countdown+' s');
   document.getElementById('t').textContent=(s.t==null?'—':s.t+' s');
   const c=s.calibration||{};
   document.getElementById('cal').textContent=(c.available?'已标定':'冷启动自适应');

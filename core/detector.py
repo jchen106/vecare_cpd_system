@@ -82,6 +82,7 @@ class CPDDetector:
         self.alarm_reason: str | None = None
         self.alarm_since: float | None = None
         self.acknowledged = False
+        self.ack_grace_until: float | None = None
         self.countdown = cfg.response_budget_s
 
         self.bpm_history: deque = deque(maxlen=13)
@@ -373,11 +374,16 @@ class CPDDetector:
         # 存在锁存的解除：在长时间没有证据之后。未被确认的告警会一直保持锁存，
         # 直到操作员做出响应；一旦被确认，静默即意味着儿童已经离开，此时告警
         # 和存在锁存都会被清除，并恢复监测。
+        # 确认告警后有一段下车宽限期：期间不判无人（供演示人员离车），宽限期
+        # 结束后才从「最后一次证据（或宽限期终点，取较晚者）」起算无证据时长。
+        _clear_ref = self.last_evidence_t
+        if self.ack_grace_until is not None:
+            _clear_ref = max(_clear_ref, self.ack_grace_until)
         if (
             self.presence
             and (not self.alarm or self.acknowledged)
-            and self.last_evidence_t is not None
-            and t - self.last_evidence_t > self.cfg.clear_timeout_s
+            and _clear_ref is not None
+            and t - _clear_ref > self.cfg.clear_timeout_s
         ):
             self.presence = False
             self.presence_since = None
@@ -393,6 +399,7 @@ class CPDDetector:
             self.alarm_reason = None
             self.alarm_since = None
             self.acknowledged = False
+            self.ack_grace_until = None
             self.countdown = self.cfg.response_budget_s
             self._event(t, "cleared", "连续无存在证据，恢复安全状态")
 
@@ -445,8 +452,9 @@ class CPDDetector:
             self._set_state(t, "MONITORING")
 
     def acknowledge(self, t: float) -> dict:
-        if self.alarm:
+        if self.alarm and not self.acknowledged:
             self.acknowledged = True
+            self.ack_grace_until = t + self.cfg.ack_grace_s
             self._event(t, "ack", "用户已确认并静音告警（儿童仍在车内）")
             self._refresh_state(t)
         return self.snapshot(t)
@@ -502,6 +510,8 @@ class CPDDetector:
             "alarm_reason": self.alarm_reason,
             "alarm_since": self.alarm_since,
             "acknowledged": self.acknowledged,
+            "ack_grace_remaining": None if self.ack_grace_until is None
+            else round(max(0.0, self.ack_grace_until - t), 1),
             "bpm": None if self.bpm is None else round(float(self.bpm), 1),
             "bpm_stale_s": None if self.bpm_stale_s is None else round(float(self.bpm_stale_s), 1),
             "breath_confidence": round(float(self.breath_confidence), 3),
