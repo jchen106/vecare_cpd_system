@@ -145,10 +145,15 @@ _PAGE = """<!doctype html><html lang="zh"><head><meta charset="utf-8">
  .hint{color:#5b6b85;font-size:12px;margin-top:18px}
  .badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;margin-left:8px}
  .cal{background:#1f3a2b;color:#38d996}.cold{background:#2a2f3a;color:#9fb3d0}
+ .ackbtn{display:none;margin:0 auto 20px;padding:12px 28px;font-size:16px;font-weight:600;
+         color:#fff;background:#ff2d2d;border:none;border-radius:10px;cursor:pointer}
+ .ackbtn:hover{background:#ff4d4d}
+ .ackbtn.acked{background:#2a3a4a;color:#9fb3d0;cursor:default}
 </style></head><body>
 <div class="card">
  <div style="font-size:14px;color:#9fb3d0">VeCare CPD · 实时声卡监测</div>
  <div class="verdict" id="v">—</div>
+ <button class="ackbtn" id="ack">确认告警（静音）</button>
  <div class="row"><b>检测状态</b><span class="val" id="state">—</span></div>
  <div class="row"><b>呼吸率 BPM</b><span class="val" id="bpm">—</span></div>
  <div class="row"><b>运动判据</b><span class="val" id="motion">—</span></div>
@@ -163,9 +168,16 @@ async function poll(){
   const r=await fetch('/api/status');const s=await r.json();
   const d=s.detector||{},pres=!!d.presence,alarm=!!d.alarm;
   const v=document.getElementById('v');
-  if(alarm){v.textContent='告警';v.className='verdict alarm';}
+  const acked=!!d.acknowledged;
+  if(alarm&&!acked){v.textContent='告警';v.className='verdict alarm';}
+  else if(alarm&&acked){v.textContent='已静音';v.className='verdict occupied';}
   else if(pres){v.textContent='有人';v.className='verdict occupied';}
   else{v.textContent='空舱';v.className='verdict empty';}
+  const ack=document.getElementById('ack');
+  if(alarm){ack.style.display='inline-block';
+   ack.textContent=acked?'已静音（确认后，无人则25s回空舱）':'确认告警（静音）';
+   ack.className=acked?'ackbtn acked':'ackbtn';ack.disabled=acked;}
+  else{ack.style.display='none';}
   document.getElementById('state').textContent=(d.state||'—')+(alarm?(' · '+d.alarm_reason):'');
   document.getElementById('bpm').textContent=(d.bpm==null?'—':d.bpm+' 次/分');
   document.getElementById('motion').textContent=(d.motion_detected?'检测到运动':'静止');
@@ -177,6 +189,7 @@ async function poll(){
     ?('错误：'+s.audio_health.last_error):(s.running?'运行中…':'未启动');
  }catch(e){document.getElementById('hint').textContent='接口未就绪';}
 }
+document.getElementById('ack').onclick=async()=>{try{await fetch('/api/ack',{method:'POST'});poll();}catch(e){}};
 setInterval(poll,1000);poll();
 </script></body></html>"""
 
@@ -208,6 +221,15 @@ class UIHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def do_POST(self):
+        if self.path == "/api/ack":
+            eng = self.engine
+            ack = getattr(eng, "acknowledge", None)
+            st = ack() if ack is not None else {"running": False}
+            self._json(st)
+            return
+        self._json({"error": "not found"}, code=404)
 
 
 def serve_ui(engine, host: str, port: int) -> None:
