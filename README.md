@@ -140,11 +140,11 @@ python3 realtime_detect.py \
   --host 0.0.0.0 --port 8091
 ```
 
-浏览器打开 `http://127.0.0.1:8091`（远程访问时把 `127.0.0.1` 换成运行主机的 IP）。如果默认的 `recordings/youqian_zuohou_dual/{empty,empty_noise}` 不存在，**必须用 `--empty-dirs` 指定实际目录**；已有 `data/calibration/empty_cabin.json` 且载波数匹配时可直接启动。强制重标使用 `--recalibrate`。`--mock` 不打开物理声卡，只用于检查界面和 HTTP 流程，不产生真实声学检测结果。
+浏览器打开 `http://127.0.0.1:8091`（远程访问时把 `127.0.0.1` 换成运行主机的 IP）。当前代码的默认空舱目录是 `/home/jchen/project/1214/youqian_zuohou_dual/empty` 和 `/home/jchen/project/1214/youqian_zuohou_dual/empty_noise`；换到其他电脑或目录时，**用 `--empty-dirs` 指定实际路径**。已有 `data/calibration/empty_cabin.json` 且载波数匹配时可直接启动；只有基线缺失或指定 `--recalibrate` 时才会读取这些录音。`--mock` 不打开物理声卡，只用于检查界面和 HTTP 流程，不产生真实声学检测结果。
 
 | 参数 | 默认值 | 说明 |
 |---|---:|---|
-| `--empty-dirs` | `recordings/youqian_zuohou_dual/empty` 与 `empty_noise` | 一个或多个历史空舱目录；只扫描各目录第一层的 `.flac`，不递归 |
+| `--empty-dirs` | `/home/jchen/project/1214/youqian_zuohou_dual/empty` 与 `.../empty_noise` | 一个或多个历史空舱目录；只扫描各目录第一层的 `.flac`，不递归 |
 | `--calibrate-only` | 关闭 | 只生成/加载基线后退出，不启动声卡和 HTTP 服务 |
 | `--recalibrate` | 关闭 | 忽略已有基线，强制重新标定 |
 | `--probe` | `probe18k.wav` | 解析历史空舱录音时使用的探测音；须与录音实际播放信号一致 |

@@ -42,8 +42,8 @@ from core.config import DetectorConfig
 
 # 默认历史空舱标定数据目录（demo_empty + demo_empty_noise）
 DEFAULT_EMPTY_DIRS = [
-    ROOT / "recordings" / "youqian_zuohou_dual" / "empty",
-    ROOT / "recordings" / "youqian_zuohou_dual" / "empty_noise",
+    Path("/home/jchen/project/1214/youqian_zuohou_dual/empty"),
+    Path("/home/jchen/project/1214/youqian_zuohou_dual/empty_noise"),
 ]
 
 
