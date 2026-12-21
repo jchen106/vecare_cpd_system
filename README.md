@@ -125,10 +125,10 @@ python3 dual_mic_detect.py \
 `realtime_detect.py` 面向实车演示：用历史空舱录音生成或加载 `data/calibration/empty_cabin.json`，再启动全双工声卡监测，并在浏览器显示关键状态。它与 `server.py` 的完整仿真界面是两个独立入口，默认端口为 **8091**。
 
 ```bash
-# 实时声卡模式还需要 sounddevice；FLAC 标定需要 ffmpeg/ffprobe
+# 实时声卡模式还需要 sounddevice；WAV/FLAC 标定需要 ffmpeg/ffprobe
 python3 -m pip install numpy scipy sounddevice
 
-# 1) 只用自己的空舱 FLAC 目录生成基线（目录第一层的 *.flac）
+# 1) 只用自己的空舱录音目录生成基线（递归查找 WAV/FLAC）
 python3 realtime_detect.py --calibrate-only --recalibrate \
   --empty-dirs recordings/your_dir/empty recordings/your_dir/empty_noise \
   --probe probe18k.wav --probe-period 960 --hw-f-max 18000
@@ -144,7 +144,7 @@ python3 realtime_detect.py \
 
 | 参数 | 默认值 | 说明 |
 |---|---:|---|
-| `--empty-dirs` | `/home/jchen/project/1214/youqian_zuohou_dual/empty` 与 `.../empty_noise` | 一个或多个历史空舱目录；只扫描各目录第一层的 `.flac`，不递归 |
+| `--empty-dirs` | `/home/jchen/project/1214/youqian_zuohou_dual/empty` 与 `.../empty_noise` | 一个或多个历史空舱目录；递归扫描 `.wav` / `.flac`（扩展名不区分大小写），重复目录自动去重 |
 | `--calibrate-only` | 关闭 | 只生成/加载基线后退出，不启动声卡和 HTTP 服务 |
 | `--recalibrate` | 关闭 | 忽略已有基线，强制重新标定 |
 | `--probe` | `probe18k.wav` | 解析历史空舱录音时使用的探测音；须与录音实际播放信号一致 |

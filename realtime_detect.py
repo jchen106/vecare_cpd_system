@@ -5,8 +5,8 @@
 这是一个**独立新增**的实时检测程序，复用 core.* 与 live_audio.LiveAudioEngine，
 不改动任何现有检测逻辑。它把三件事串起来：
 
-  1. 标定 —— 用历史空舱 flac 录音（demo_empty + demo_empty_noise）生成
-     data/calibration/empty_cabin.json（ffmpeg 解码 flac，复用 build_profile_from_stats）；
+  1. 标定 —— 用历史空舱 WAV/FLAC 录音（如 demo_empty + demo_empty_noise）生成
+     data/calibration/empty_cabin.json（ffmpeg 解码，复用 build_profile_from_stats）；
   2. 实时检测 —— 复用 live_audio.LiveAudioEngine：全双工声卡边放 Kasami 探测音、
      边采集回波，逐块解调 CSI 后送入 SASPipeline，得到「有人/空舱」判定；
   3. 上位机界面 —— 内置一个精简 HTTP 服务（仅标准库），浏览器打开即可看到
@@ -62,6 +62,7 @@ def load_mono(path: Path, target_fs: int) -> np.ndarray:
     """ffmpeg 解码为 float64 单声道（多声道取第 0 声道）。"""
     nch = _ffprobe_channels(path)
     cmd = ["ffmpeg", "-v", "error", "-i", str(path),
+           "-ar", str(target_fs),
            "-f", "f32le", "-acodec", "pcm_f32le", "-"]
     raw = subprocess.run(cmd, capture_output=True, check=True).stdout
     data = np.frombuffer(raw, dtype="<f4").astype(np.float64)
@@ -71,26 +72,25 @@ def load_mono(path: Path, target_fs: int) -> np.ndarray:
 
 
 # ---------------------------------------------------------------------------
-# 历史 flac 空车标定
+# 历史录音（WAV/FLAC）空车标定
 # ---------------------------------------------------------------------------
 
-def calibrate_from_flac(
-    flac_paths: list[Path],
+def calibrate_from_recordings(
+    audio_paths: list[Path],
     probe,
     hw_f_max: float,
     cfg: DetectorConfig,
     write: bool = True,
 ) -> dict:
-    """用历史空舱 flac 录音生成空车标定基线（写入 data/calibration/empty_cabin.json）。
+    """用历史空舱 WAV/FLAC 录音生成基线（写入 data/calibration/empty_cabin.json）。
 
-    与 ``core.calibration.calibrate_from_empty_wavs`` 的逻辑一致，差别只在用
-    ffmpeg 解码 flac，而不是只支持 wav。标定产物 source="wav"，n_carriers 随频带，
+    使用 ffmpeg 统一解码；标定产物 source="wav"，n_carriers 随频带，
     因此 live_audio.LiveAudioEngine 的 load_empty_calibration(source="wav") 能直接加载。
     """
     carriers = carrier_bins(probe)
     calib: list[dict] = []
     metas: list[dict] = []
-    for p in flac_paths:
+    for p in audio_paths:
         x = load_mono(p, int(probe.fs))
         starts, sync = frame_offsets(x, probe, min_ratio=0.2)
         if starts.size < 2:
@@ -108,7 +108,7 @@ def calibrate_from_flac(
         calib, cfg=cfg, hw_f_max=hw_f_max, duration_s=duration,
         extra={
             "source": "wav",
-            "source_files": [p.name for p in flac_paths],
+            "source_files": [p.name for p in audio_paths],
             "csi_fs": float(probe.csi_fs),
         },
         write=write,
@@ -141,6 +141,11 @@ def describe_audio_dirs(dirs: list[Path]) -> None:
                 if p.is_file() and p.suffix.lower() in {".wav", ".flac"}
             )
             print(f"  [目录] {d}：递归发现 {n} 个 WAV/FLAC 文件")
+
+
+# 兼容旧版本脚本中的函数名。
+scan_flacs = scan_audio_files
+calibrate_from_flac = calibrate_from_recordings
 
 
 # ---------------------------------------------------------------------------
@@ -269,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--probe-period", type=int, default=960)
     ap.add_argument("--hw-f-max", type=float, default=18000)
     ap.add_argument("--empty-dirs", nargs="+", default=None,
-                    help="历史空舱 flac 目录（默认 demo_empty + demo_empty_noise）")
+                    help="历史空舱 WAV/FLAC 目录，递归扫描（默认 demo_empty + demo_empty_noise）")
     ap.add_argument("--calibrate-only", action="store_true", help="只标定，不启动实时与界面")
     ap.add_argument("--recalibrate", action="store_true", help="强制重新标定")
     ap.add_argument("--min-sync-ratio", type=float, default=0.0,
@@ -288,18 +293,21 @@ def main(argv: list[str] | None = None) -> int:
 
     empty_dirs = ([Path(d) for d in args.empty_dirs] if args.empty_dirs
                   else DEFAULT_EMPTY_DIRS)
-    flacs = scan_flacs(empty_dirs)
-    print(f"空舱标定 flac: {len(flacs)} 段"
-          + ("".join(f"\n  - {d}" for d in empty_dirs)))
+    audio_files = scan_audio_files(empty_dirs)
+    print(f"空舱标定音频: {len(audio_files)} 段（WAV/FLAC，递归扫描）")
+    describe_audio_dirs(empty_dirs)
 
     # 标定（缺失或强制时）
     profile = load_empty_calibration(probe.band.n_carriers, source="wav")
     if args.recalibrate or profile is None:
-        if len(flacs) < 2:
-            print("历史空舱 flac 不足 2 段，无法留一标定")
+        if len(audio_files) < 2:
+            print("历史空舱 WAV/FLAC 不足 2 段，无法留一标定")
+            print("请核对上述目录；也可先运行 `ls -l <空舱目录>` 确认文件位置和扩展名。")
             return 1
-        print(f"开始用历史空舱数据标定（{len(flacs)} 段）…")
-        profile = calibrate_from_flac(flacs, probe, args.hw_f_max, cfg, write=True)
+        print(f"开始用历史空舱数据标定（{len(audio_files)} 段）…")
+        profile = calibrate_from_recordings(
+            audio_files, probe, args.hw_f_max, cfg, write=True
+        )
         print(f"标定完成：ḡ 规则={profile.get('gbar_operating_point', {}).get('g_rule')}  "
               f"g_level_threshold={profile.get('g_level_threshold')}")
     else:
