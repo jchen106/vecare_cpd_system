@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import subprocess
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -219,6 +220,22 @@ setInterval(poll,1000);poll();
 </script></body></html>"""
 
 
+def _json_safe(obj):
+    """递归把 inf/-inf/nan 转成 None，保证输出严格合法 JSON。
+
+    Python 的 json.dumps 默认会把 float('-inf') 序列化成 ``-Infinity``，
+    这不是合法 JSON，浏览器 response.json() 会直接抛
+    "No number after minus sign in JSON"，进而导致上位机卡在「接口未就绪」。
+    """
+    if isinstance(obj, dict):
+        return {k: _json_safe(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_json_safe(v) for v in obj]
+    if isinstance(obj, (float, np.floating)) and not math.isfinite(float(obj)):
+        return None
+    return obj
+
+
 class UIHandler(BaseHTTPRequestHandler):
     engine = None
 
@@ -226,7 +243,8 @@ class UIHandler(BaseHTTPRequestHandler):
         pass
 
     def _json(self, obj, code=200):
-        data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        # allow_nan=False 双保险：经 _json_safe 清洗后不应再出现非有限浮点
+        data = json.dumps(_json_safe(obj), ensure_ascii=False, allow_nan=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
