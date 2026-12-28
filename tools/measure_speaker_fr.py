@@ -127,6 +127,30 @@ def _load_recording(path: Path, fs: int, channel: int | None) -> tuple[np.ndarra
 # ---------------------------------------------------------------------------
 # 输入路径展开
 # ---------------------------------------------------------------------------
+def _clean_arg(raw: str) -> str:
+    """规整从终端/IDE 粘贴进来的路径。
+
+    常见的两种粘贴残留：把 Python 的 ``r"E:\\...`` 整段复制进命令行（``r`` 不是
+    路径的一部分），以及路径外层还带着引号。
+    """
+    text = raw.strip()
+    if len(text) > 1 and text[0] in "rR" and text[1] in "\"'":
+        text = text[1:].strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
+        text = text[1:-1]
+    return text.strip()
+
+
+def _missing_hint(path: Path) -> str:
+    """路径不存在时给出最常见的原因，而不是只说“找不到”。"""
+    s = str(path)
+    if sys.platform != "win32" and re.match(r"^[A-Za-z]:[\\/]", s):
+        return "（这是 Windows 盘符路径，当前 Linux 工作区读不到；请先把文件复制进 /workspace）"
+    if sys.platform != "win32" and "\\" in s:
+        return "（路径里有反斜杠，Linux 下应写成 /）"
+    return ""
+
+
 def _expand_paths(items: list[str]) -> list[Path]:
     """把命令行里的文件、目录、通配符统一展开成文件列表。
 
@@ -134,7 +158,7 @@ def _expand_paths(items: list[str]) -> list[Path]:
     """
     out: list[Path] = []
     for raw in items:
-        text = raw.strip().strip('"').strip("'")
+        text = _clean_arg(raw)
         if not text:
             continue
         if glob.has_magic(text):
@@ -157,14 +181,22 @@ def _expand_paths(items: list[str]) -> list[Path]:
     return unique
 
 
+def _display_stem(text: str) -> str:
+    """取文件名做标签，同时兼容 Windows 反斜杠路径（Linux 上 Path 不识别它）。"""
+    base = text.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+    stem = Path(base).stem
+    return stem or base
+
+
 def _auto_labels(paths: list[Path]) -> list[str]:
     """用文件名做标签；重名时补 #2、#3。"""
-    total = Counter(p.stem for p in paths)
+    stems = [_display_stem(str(p)) for p in paths]
+    total = Counter(stems)
     used: Counter[str] = Counter()
     labels: list[str] = []
-    for p in paths:
-        used[p.stem] += 1
-        labels.append(p.stem if total[p.stem] == 1 else f"{p.stem}#{used[p.stem]}")
+    for stem in stems:
+        used[stem] += 1
+        labels.append(stem if total[stem] == 1 else f"{stem}#{used[stem]}")
     return labels
 
 
@@ -465,11 +497,11 @@ def _sanitize(obj):
 # 入口
 # ---------------------------------------------------------------------------
 def _parse_take(text: str) -> tuple[str, str]:
-    if "=" in text:
-        label, raw = text.split("=", 1)
-        return label.strip(), raw.strip()
-    p = Path(text.strip())
-    return p.stem, text.strip()
+    norm = _clean_arg(text)
+    if "=" in norm:
+        label, raw = norm.split("=", 1)
+        return label.strip(), _clean_arg(raw)
+    return _display_stem(norm), norm
 
 
 def _build_jobs(args: argparse.Namespace) -> list[tuple[str, Path]]:
@@ -543,7 +575,7 @@ def main(argv: list[str] | None = None) -> int:
     results: list[dict] = []
     for label, path in jobs:
         if not path.exists():
-            results.append({"label": label, "error": f"找不到文件 {path}"})
+            results.append({"label": label, "error": f"找不到文件 {path}{_missing_hint(path)}"})
             continue
         try:
             results.append(measure_take(label, path, probe_samples, fs, hw, args))
